@@ -94,8 +94,25 @@ class GradeSerializer(EscopoSerializer):
 
     class Meta:
         model = Grade
-        fields = ["id", "nome", "estado", "editavel", "data_publicacao", "publicada_em", "versao", "criada_em"]
-        read_only_fields = ["estado", "data_publicacao", "publicada_em", "versao", "criada_em"]
+        fields = [
+            "id",
+            "nome",
+            "estado",
+            "editavel",
+            "data_publicacao",
+            "publicacao_travada_em",
+            "publicada_em",
+            "versao",
+            "criada_em",
+        ]
+        read_only_fields = [
+            "estado",
+            "data_publicacao",
+            "publicacao_travada_em",
+            "publicada_em",
+            "versao",
+            "criada_em",
+        ]
 
 
 class TurmaSerializer(EscopoSerializer):

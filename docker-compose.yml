@@ -15,6 +15,8 @@ services:
     env_file: .env
     environment:
       POSTGRES_HOST: db
+      EMAIL_HOST: ${EMAIL_HOST:-mailpit}
+      EMAIL_PORT: ${EMAIL_PORT:-1025}
     volumes:
       - ./backend:/app
     ports:
@@ -22,6 +24,26 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # Publicação automática: verifica a cada minuto as grades com data de publicação (fuso America/Sao_Paulo).
+  agendador:
+    build: ./backend
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      EMAIL_HOST: ${EMAIL_HOST:-mailpit}
+      EMAIL_PORT: ${EMAIL_PORT:-1025}
+    volumes:
+      - ./backend:/app
+    command: ["sh", "-c", "while true; do python manage.py publicar_agendadas; sleep 60; done"]
+    depends_on:
+      - backend
+
+  # Caixa de e-mail de desenvolvimento: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports:
+      - "8025:8025"
 
   frontend:
     build: ./frontend

@@ -65,6 +65,8 @@ class Grade(DaEscola):
     estado = models.CharField("estado", max_length=12, choices=Estado.choices, default=Estado.RASCUNHO)
     data_publicacao = models.DateTimeField("publicar automaticamente em", null=True, blank=True)
     publicada_em = models.DateTimeField("publicada em", null=True, blank=True)
+    # Preenchido quando a publicação automática não ocorreu por haver restrições quebradas (e-mail já enviado).
+    publicacao_travada_em = models.DateTimeField("publicação automática travada em", null=True, blank=True)
     # Incrementada a cada alteração; usada para avisar sobre edição simultânea.
     versao = models.PositiveIntegerField(default=1)
     criada_em = models.DateTimeField(auto_now_add=True)

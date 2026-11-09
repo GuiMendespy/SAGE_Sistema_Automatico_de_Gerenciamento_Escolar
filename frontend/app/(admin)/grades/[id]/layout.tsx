@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { api, textoErro } from "@/lib/api";
+import { AcoesGrade, SituacaoPublicacao } from "@/components/AcoesGrade";
 import { Grade, GradeProvider, ROTULO_ESTADO } from "@/lib/grade";
 
 const ABAS = [
@@ -19,11 +20,14 @@ export default function GradeLayout({ children }: { children: React.ReactNode })
   const { id } = useParams<{ id: string }>();
   const caminho = usePathname();
   const [grade, setGrade] = useState<Grade | null>(null);
+  const [publicada, setPublicada] = useState<Grade | undefined>();
   const [erro, setErro] = useState("");
 
   const recarregarGrade = useCallback(async () => {
     try {
-      setGrade(await api<Grade>(`/grades/${id}`));
+      const [g, todas] = await Promise.all([api<Grade>(`/grades/${id}`), api<Grade[]>("/grades")]);
+      setGrade(g);
+      setPublicada(todas.find((x) => x.estado === "publicada"));
     } catch (e) {
       setErro(textoErro(e));
     }
@@ -41,9 +45,19 @@ export default function GradeLayout({ children }: { children: React.ReactNode })
       <p style={{ margin: "0 0 4px" }}>
         <Link href="/grades">← Grades</Link>
       </p>
-      <h1>
-        {grade.nome} <span className={`selo ${grade.estado}`}>{ROTULO_ESTADO[grade.estado]}</span>
-      </h1>
+      <div className="cabecalho-grade">
+        <div>
+          <h1>
+            {grade.nome} <span className={`selo ${grade.estado}`}>{ROTULO_ESTADO[grade.estado]}</span>
+          </h1>
+          <small>
+            <SituacaoPublicacao grade={grade} />
+          </small>
+        </div>
+        <div className="acoes">
+          <AcoesGrade key={grade.versao + grade.estado} grade={grade} publicada={publicada} aoMudar={recarregarGrade} />
+        </div>
+      </div>
       {!grade.editavel && (
         <div className="aviso" style={{ marginTop: 12 }}>
           Esta grade está {ROTULO_ESTADO[grade.estado].toLowerCase()} e não pode ser editada diretamente. Para
@@ -61,7 +75,8 @@ export default function GradeLayout({ children }: { children: React.ReactNode })
           </Link>
         ))}
       </nav>
-      {children}
+      {/* Recria as abas quando o estado muda (ex.: ao publicar, a grade deixa de ser editável). */}
+      <Fragment key={grade.estado}>{children}</Fragment>
     </GradeProvider>
   );
 }

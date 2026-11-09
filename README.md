@@ -1,6 +1,6 @@
 # SAGE — Sistema de Grade de Aulas
 
-Especificação: [ESPECIFICAÇÃO.md](ESPECIFICAÇÃO.md). Fase atual: **4 — Restrições**.
+Especificação: [ESPECIFICAÇÃO.md](ESPECIFICAÇÃO.md). Fase atual: **5 — Ciclo de vida**.
 
 Cada fase está numa branch própria, empilhada sobre a anterior (`fase-1-base` → `fase-2-cadastros` → …).
 Ao trocar para uma branch **anterior**, o banco pode ter migrations de fases posteriores: recrie-o com
@@ -17,7 +17,8 @@ backend/    Django + DRF
             Restricoes, IndisponibilidadeProfessor/Local; conflitos.py (detecção)
 frontend/   Next.js (App Router)
   app/(admin)/  área logada: painel, grades, locais, horários
-docker-compose.yml   db (PostgreSQL 16), backend (:8000), frontend (:3000)
+docker-compose.yml   db (PostgreSQL 16), backend (:8000), frontend (:3000),
+                     agendador (publicação automática), mailpit (e-mails de dev, :8025)
 ```
 
 O navegador fala só com o Next em `localhost:3000`; o Next repassa `/api/*` ao Django.
@@ -31,6 +32,7 @@ docker compose up --build
 ```
 
 - App: http://localhost:3000
+- E-mails enviados (desenvolvimento): http://localhost:8025
 - Admin do Django (donos da plataforma): http://localhost:8000/admin
   — crie o login com `docker compose exec backend python manage.py createsuperuser`
 
@@ -103,3 +105,16 @@ Só grades em **rascunho** podem ser alteradas (as demais respondem 409).
   desligado. Grupos da mesma turma com o mesmo professor não são "turmas juntas".
 
 Todo POST exige o cabeçalho `X-CSRFToken` com o valor do cookie `csrftoken`.
+
+### Fase 5 — Ciclo de vida
+
+| Rota | Descrição |
+| --- | --- |
+| `POST /api/grades/<id>/copiar` | `{nome}` → novo rascunho com turmas, grupos, professores, disciplinas, cargas, aulas e restrições |
+| `POST /api/grades/<id>/publicar` | Publica um rascunho; a publicada anterior vai para Arquivadas. Com restrições quebradas responde 409 (`restricoes_quebradas` + `conflitos`); reenviar com `{forcar: true}` |
+| `POST /api/grades/<id>/agendar` | `{data_publicacao}` (horário de Brasília) ou `null` para cancelar |
+
+- Estados: **rascunho** (editável), **publicada** (exatamente uma; não editável), **arquivada** (só consulta/cópia).
+- O serviço `agendador` roda `python manage.py publicar_agendadas` a cada minuto. Grade com restrição quebrada **não é
+  publicada**: fica "travada" e todos os administradores recebem um e-mail (uma vez). O administrador confirma
+  publicando manualmente.

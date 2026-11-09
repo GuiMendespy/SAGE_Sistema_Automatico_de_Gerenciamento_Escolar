@@ -1,13 +1,16 @@
 from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404
-from rest_framework import status, viewsets
+from django.utils import timezone
+from rest_framework import serializers, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 
 from contas.permissions import EhAdministrador
 
+from . import ciclo
 from .conflitos import conflitos_da_aula, detectar
 from .models import (
     Aula,
@@ -133,6 +136,51 @@ class GradeViewSet(DaEscolaViewSet):
         if instance.estado == Grade.Estado.PUBLICADA:
             raise ValidationError({"detail": ["A grade publicada não pode ser excluída."]})
         instance.delete()
+
+    def _resposta(self, grade, codigo=status.HTTP_200_OK):
+        return Response(GradeSerializer(grade, context=self.get_serializer_context()).data, status=codigo)
+
+    @action(detail=True, methods=["post"])
+    def copiar(self, request, pk=None):
+        """Cria um rascunho a partir desta grade (publicada, rascunho ou arquivada)."""
+        nome = (request.data.get("nome") or "").strip()
+        if not nome:
+            raise ValidationError({"nome": ["Informe o nome da nova grade."]})
+        return self._resposta(ciclo.copiar(self.get_object(), nome), status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"])
+    def publicar(self, request, pk=None):
+        """Publica agora. Com restrições quebradas responde 409 + conflitos, a menos que `forcar` seja true."""
+        grade = self.get_object()
+        if grade.estado != Grade.Estado.RASCUNHO:
+            raise ValidationError({"detail": ["Só rascunhos podem ser publicados. Faça uma cópia desta grade."]})
+        try:
+            grade = ciclo.publicar(grade, forcar=bool(request.data.get("forcar")))
+        except ciclo.RestricoesQuebradas as exc:
+            return Response(
+                {
+                    "codigo": "restricoes_quebradas",
+                    "detail": "A grade tem restrições quebradas.",
+                    "conflitos": exc.conflitos,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        return self._resposta(grade)
+
+    @action(detail=True, methods=["post"])
+    def agendar(self, request, pk=None):
+        """Define (ou remove, com null) a data de publicação automática."""
+        grade = self.get_object()
+        if grade.estado != Grade.Estado.RASCUNHO:
+            raise ValidationError({"detail": ["Só rascunhos podem ter publicação agendada."]})
+        campo = serializers.DateTimeField(allow_null=True)
+        data = campo.run_validation(request.data.get("data_publicacao"))
+        if data and data <= timezone.now():
+            raise ValidationError({"data_publicacao": ["Escolha uma data no futuro."]})
+        grade.data_publicacao = data
+        grade.publicacao_travada_em = None
+        grade.save(update_fields=["data_publicacao", "publicacao_travada_em", "atualizada_em"])
+        return self._resposta(grade)
 
 
 class DaGradeViewSet(DaEscolaViewSet):

@@ -230,3 +230,103 @@ class RestricoesTests(CenarioMontagem):
         id_ = self.c.get(url_p).json()[0]["id"]
         self.c.delete(f"{url_p}/{id_}")
         self.assertEqual(self.tipos(), ["local_indisponivel"])
+
+
+class CicloDeVidaTests(CenarioMontagem):
+    def setUp(self):
+        super().setUp()
+        self.c.post(f"{self.base}/cargas", {"turma": self.turma, "disciplina": self.mat, "aulas_semana": 4})
+        self.aula(local=self.local)
+        self.c.post(
+            f"{self.base}/indisponibilidades-professor", {"professor": self.prof, "dia": 3, "horario": self.h1}, format="json"
+        )
+        self.c.patch(f"{self.base}/restricoes", {"turmas_juntas_permitido": True}, format="json")
+
+    def obter(self, id_=None):
+        from .models import Grade
+
+        return Grade.objects.get(pk=id_ or self.grade["id"])
+
+    def test_copia_leva_tudo(self):
+        from .models import Aula, Carga, Grupo, IndisponibilidadeProfessor, Restricoes, Turma
+
+        r = self.c.post(f"{self.base}/copiar", {"nome": "2027.2"}, format="json")
+        self.assertEqual(r.status_code, 201)
+        nova = r.json()
+        self.assertEqual(nova["estado"], "rascunho")
+        self.assertEqual(Turma.objects.filter(grade_id=nova["id"]).count(), 1)
+        self.assertEqual(Grupo.objects.filter(grade_id=nova["id"]).count(), 2)
+        self.assertEqual(Carga.objects.get(grade_id=nova["id"]).aulas_semana, 4)
+        aula = Aula.objects.get(grade_id=nova["id"])
+        self.assertEqual(aula.turma.grade_id, nova["id"])  # aponta para a turma copiada, não a original
+        self.assertEqual(aula.professor.grade_id, nova["id"])
+        self.assertEqual(aula.local_id, self.local)  # locais são da escola
+        self.assertEqual(IndisponibilidadeProfessor.objects.get(grade_id=nova["id"]).professor.grade_id, nova["id"])
+        self.assertTrue(Restricoes.objects.get(grade_id=nova["id"]).turmas_juntas_permitido)
+        self.assertEqual(Aula.objects.filter(grade_id=self.grade["id"]).count(), 1)  # original intacta
+
+    def test_publicar_arquiva_a_anterior_e_trava_edicao(self):
+        self.assertEqual(self.c.post(f"{self.base}/publicar", {}, format="json").status_code, 200)
+        self.assertEqual(self.obter().estado, "publicada")
+        self.assertEqual(self.c.post(f"{self.base}/turmas", {"nome": "X"}).status_code, 409)
+
+        nova = self.c.post(f"{self.base}/copiar", {"nome": "2027.2"}, format="json").json()
+        self.assertEqual(self.c.post(f"/api/grades/{nova['id']}/publicar", {}, format="json").status_code, 200)
+        self.assertEqual(self.obter().estado, "arquivada")
+        self.assertEqual(self.obter(nova["id"]).estado, "publicada")
+        # arquivada não pode ser publicada de novo, mas pode ser copiada
+        self.assertEqual(self.c.post(f"{self.base}/publicar", {}, format="json").status_code, 400)
+        self.assertEqual(self.c.post(f"{self.base}/copiar", {"nome": "2028.1"}, format="json").status_code, 201)
+
+    def test_publicar_com_restricao_quebrada_pede_confirmacao(self):
+        self.c.patch(f"{self.base}/restricoes", {"turmas_juntas_permitido": False}, format="json")
+        b = self.c.post(f"{self.base}/turmas", {"nome": "1º B"}).json()["id"]
+        self.aula(turma=b, local=self.local)  # turmas juntas, não permitido
+        r = self.c.post(f"{self.base}/publicar", {}, format="json")
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.json()["codigo"], "restricoes_quebradas")
+        self.assertEqual(self.c.post(f"{self.base}/publicar", {"forcar": True}, format="json").status_code, 200)
+
+    def test_agendar(self):
+        r = self.c.post(f"{self.base}/agendar", {"data_publicacao": "2020-01-01T10:00"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        r = self.c.post(f"{self.base}/agendar", {"data_publicacao": "2099-03-01T07:00"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["data_publicacao"].startswith("2099-03-01T07:00:00-03:00"))  # America/Sao_Paulo
+        r = self.c.post(f"{self.base}/agendar", {"data_publicacao": None}, format="json")
+        self.assertIsNone(r.json()["data_publicacao"])
+
+    def test_publicacao_automatica(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from .ciclo import publicar_agendadas
+        from .models import Grade
+
+        Grade.objects.filter(pk=self.grade["id"]).update(data_publicacao=timezone.now() - timedelta(minutes=1))
+        self.assertEqual(publicar_agendadas()["publicadas"], [self.grade["id"]])
+        self.assertEqual(self.obter().estado, "publicada")
+        self.assertIsNone(self.obter().data_publicacao)
+
+    def test_publicacao_automatica_com_restricao_quebrada_nao_publica_e_avisa_uma_vez(self):
+        from datetime import timedelta
+
+        from django.core import mail
+        from django.utils import timezone
+
+        from .ciclo import publicar_agendadas
+        from .models import Grade
+
+        self.aula(dia=3)  # João indisponível na quinta 07:00
+        Grade.objects.filter(pk=self.grade["id"]).update(data_publicacao=timezone.now() - timedelta(minutes=1))
+        self.assertEqual(publicar_agendadas()["travadas"], [self.grade["id"]])
+        self.assertEqual(self.obter().estado, "rascunho")
+        self.assertIsNotNone(self.obter().publicacao_travada_em)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("indisponível", mail.outbox[0].body)
+        self.assertEqual(mail.outbox[0].to, [self.escola.administradores.first().usuario.email])
+        publicar_agendadas()
+        self.assertEqual(len(mail.outbox), 1)  # não reenvia a cada minuto
+        # O administrador confirma manualmente
+        self.assertEqual(self.c.post(f"{self.base}/publicar", {"forcar": True}, format="json").status_code, 200)

@@ -1,10 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
+import { formatarDataHora, Grade } from "@/lib/grade";
 import { useSessao } from "@/lib/sessao";
 
 export default function Painel() {
   const { escola } = useSessao();
+  const [grades, setGrades] = useState<Grade[] | null>(null);
+  useEffect(() => {
+    api<Grade[]>("/grades").then(setGrades).catch(() => {});
+  }, []);
+  const publicada = grades?.find((g) => g.estado === "publicada");
+  const agendadas = (grades ?? []).filter((g) => g.estado === "rascunho" && g.data_publicacao);
 
   return (
     <>
@@ -12,6 +21,26 @@ export default function Painel() {
       <p className="sub">
         Você é {escola.papel === "principal" ? "o administrador principal" : "administrador"} desta escola.
       </p>
+
+      <div className="painel-bloco">
+        {grades === null ? (
+          "Carregando…"
+        ) : publicada ? (
+          <>
+            Grade publicada: <Link href={`/grades/${publicada.id}`}>{publicada.nome}</Link>
+            {publicada.publicada_em && ` (desde ${formatarDataHora(publicada.publicada_em)})`}
+          </>
+        ) : (
+          "Nenhuma grade publicada ainda."
+        )}
+        {agendadas.map((g) => (
+          <div key={g.id}>
+            {g.publicacao_travada_em ? "⚠ Publicação travada: " : "Publicação agendada: "}
+            <Link href={`/grades/${g.id}`}>{g.nome}</Link>
+            {!g.publicacao_travada_em && g.data_publicacao && ` em ${formatarDataHora(g.data_publicacao)}`}
+          </div>
+        ))}
+      </div>
 
       <div className="painel-bloco">
         <h3 style={{ marginTop: 0 }}>Como montar uma grade</h3>

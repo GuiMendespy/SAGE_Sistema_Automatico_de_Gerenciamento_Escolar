@@ -8,6 +8,7 @@ export type Grade = {
   estado: "rascunho" | "publicada" | "arquivada";
   editavel: boolean;
   data_publicacao: string | null;
+  publicacao_travada_em: string | null;
   publicada_em: string | null;
   versao: number;
   criada_em: string;
@@ -29,3 +30,12 @@ export function useGrade(): ValorGrade {
   if (!v) throw new Error("useGrade fora de uma grade");
   return v;
 }
+
+const FUSO = "America/Sao_Paulo";
+
+export const formatarDataHora = (iso: string) =>
+  new Date(iso).toLocaleString("pt-BR", { timeZone: FUSO, dateStyle: "short", timeStyle: "short" });
+
+/** ISO -> valor de <input type="datetime-local"> no fuso da escola. */
+export const paraInputLocal = (iso: string) =>
+  new Date(iso).toLocaleString("sv-SE", { timeZone: FUSO }).slice(0, 16).replace(" ", "T");

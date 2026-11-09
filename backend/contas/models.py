@@ -106,3 +106,36 @@ class Administrador(models.Model):
 
     def __str__(self):
         return f"{self.usuario} — {self.escola} ({self.get_papel_display()})"
+
+
+def _novo_token():
+    import secrets
+
+    return secrets.token_urlsafe(32)
+
+
+def _expiracao_convite():
+    from datetime import timedelta
+
+    return timezone.now() + timedelta(days=7)
+
+
+class Convite(models.Model):
+    """Link de convite para administrador comum: uso único, expira em 7 dias."""
+
+    escola = models.ForeignKey(Escola, on_delete=models.CASCADE, related_name="convites")
+    token = models.CharField(max_length=64, unique=True, default=_novo_token)
+    criado_por = models.ForeignKey(Usuario, on_delete=models.SET_NULL, null=True, related_name="+")
+    criado_em = models.DateTimeField(auto_now_add=True)
+    expira_em = models.DateTimeField(default=_expiracao_convite)
+    usado_em = models.DateTimeField(null=True, blank=True)
+    usado_por = models.ForeignKey(Usuario, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        verbose_name = "convite"
+        verbose_name_plural = "convites"
+        ordering = ["-criado_em"]
+
+    @property
+    def valido(self):
+        return self.usado_em is None and self.expira_em > timezone.now()

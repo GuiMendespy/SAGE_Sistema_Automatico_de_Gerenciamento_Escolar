@@ -11,6 +11,7 @@ const MENU = [
   { href: "/grades", rotulo: "Grades" },
   { href: "/locais", rotulo: "Locais" },
   { href: "/horarios", rotulo: "Horários" },
+  { href: "/administradores", rotulo: "Administradores" },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

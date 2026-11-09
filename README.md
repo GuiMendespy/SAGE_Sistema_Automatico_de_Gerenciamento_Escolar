@@ -1,6 +1,6 @@
 # SAGE — Sistema de Grade de Aulas
 
-Especificação: [ESPECIFICAÇÃO.md](ESPECIFICAÇÃO.md). Fase atual: **6 — Consulta pública**.
+Especificação: [ESPECIFICAÇÃO.md](ESPECIFICAÇÃO.md). Fase atual: **7 — Administradores** (MVP completo).
 
 Cada fase está numa branch própria, empilhada sobre a anterior (`fase-1-base` → `fase-2-cadastros` → …).
 Ao trocar para uma branch **anterior**, o banco pode ter migrations de fases posteriores: recrie-o com
@@ -12,7 +12,7 @@ O protótipo estático antigo (`index.html`, `script.js`, `horarios.json`) conti
 
 ```
 backend/    Django + DRF
-  contas/   Usuario, Escola, Administrador, login
+  contas/   Usuario, Escola, Administrador, Convite; login, convites, recuperação de senha
   grades/   Local, Horario, Grade, Turma, Grupo, Professor, Disciplina, Carga, Aula,
             Restricoes, IndisponibilidadeProfessor/Local; conflitos.py (detecção)
 frontend/   Next.js (App Router)
@@ -134,3 +134,17 @@ Todo POST exige o cabeçalho `X-CSRFToken` com o valor do cookie `csrftoken`.
 
 `visao`: `turma` · `professor` · `local`. `formato`: `pdf` (uma página por item) · `xlsx` (uma aba por item) ·
 `csv` (um arquivo, separador `;`). `ids`: `todos` ou `1,2,3`.
+
+### Fase 7 — Administradores
+
+| Rota | Quem | Descrição |
+| --- | --- | --- |
+| `GET /api/administradores` | admins | Lista os administradores da escola |
+| `DELETE /api/administradores/<id>` | principal | Remove um administrador comum (o principal não pode ser removido) |
+| `POST /api/administradores/<id>/transferir` | principal | Transfere a propriedade; o antigo principal vira comum |
+| `GET/POST /api/convites`, `DELETE /api/convites/<id>` | principal | Convites pendentes / gerar link / cancelar |
+| `GET/POST /api/convites/aceitar/<token>` | público | Ver a escola do convite / criar o login (vira administrador comum e já entra) |
+| `POST /api/auth/senha/esqueci`, `/api/auth/senha/redefinir` | público | Recuperação de senha por e-mail |
+
+- O convite é de **uso único** e expira em **7 dias**. O link vem como `FRONTEND_URL/convite/<token>`.
+- Ao remover um administrador sem outra escola, a conta dele é apagada (o e-mail fica livre para um novo convite).

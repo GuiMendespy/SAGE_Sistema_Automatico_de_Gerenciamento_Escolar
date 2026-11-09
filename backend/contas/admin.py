@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import Administrador, Escola, Usuario
+from .models import Administrador, Convite, Escola, Usuario
 
 
 @admin.register(Usuario)
@@ -28,3 +28,9 @@ class EscolaAdmin(admin.ModelAdmin):
     list_display = ["nome", "slug", "criada_em"]
     search_fields = ["nome", "slug"]
     inlines = [AdministradorInline]
+
+
+@admin.register(Convite)
+class ConviteAdmin(admin.ModelAdmin):
+    list_display = ["escola", "criado_em", "expira_em", "usado_em", "usado_por"]
+    list_filter = ["escola"]

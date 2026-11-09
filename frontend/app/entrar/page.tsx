@@ -46,7 +46,10 @@ export default function Entrar() {
         <button className="botao" type="submit" disabled={enviando}>
           {enviando ? "Entrando…" : "Entrar"}
         </button>
-        <p className="rodape">
+        <p className="rodape" style={{ marginTop: 12 }}>
+          <Link href="/esqueci-senha">Esqueci minha senha</Link>
+        </p>
+        <p className="rodape" style={{ marginTop: 4 }}>
           Ainda não tem conta? <Link href="/cadastro">Cadastrar escola</Link>
         </p>
       </form>

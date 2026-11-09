@@ -52,3 +52,11 @@ export function mensagem(erros: ErrosApi, campo: string): string | undefined {
   if (!v) return undefined;
   return Array.isArray(v) ? v.join(" ") : v;
 }
+
+/** Junta todas as mensagens de erro de uma resposta em um texto só. */
+export function textoErro(err: unknown): string {
+  if (!(err instanceof ApiError)) return "Não foi possível conectar ao servidor.";
+  if (err.status === 403 && !Object.keys(err.erros).length) return "Sem permissão.";
+  const partes = Object.values(err.erros).flatMap((v) => (Array.isArray(v) ? v : [String(v)]));
+  return partes.join(" ") || `Erro ${err.status}.`;
+}

@@ -12,6 +12,9 @@ export default function Painel() {
   useEffect(() => {
     api<Grade[]>("/grades").then(setGrades).catch(() => {});
   }, []);
+  const [copiado, setCopiado] = useState(false);
+  const [linkPublico, setLinkPublico] = useState(`/escola/${escola.slug}`);
+  useEffect(() => setLinkPublico(`${window.location.origin}/escola/${escola.slug}`), [escola.slug]);
   const publicada = grades?.find((g) => g.estado === "publicada");
   const agendadas = (grades ?? []).filter((g) => g.estado === "rascunho" && g.data_publicacao);
 
@@ -58,7 +61,13 @@ export default function Painel() {
       </div>
 
       <div className="painel-bloco">
-        Link público da escola: <code>/escola/{escola.slug}</code>
+        <strong>Link público</strong> (professores, alunos e responsáveis consultam sem login):{" "}
+        <a href={`/escola/${escola.slug}`} target="_blank" rel="noreferrer">
+          {linkPublico}
+        </a>{" "}
+        <button className="btn peq" onClick={() => navigator.clipboard?.writeText(linkPublico).then(() => setCopiado(true))}>
+          {copiado ? "Copiado!" : "Copiar link"}
+        </button>
       </div>
     </>
   );

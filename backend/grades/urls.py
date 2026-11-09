@@ -1,7 +1,7 @@
 from django.urls import path
 from rest_framework.routers import SimpleRouter
 
-from . import views
+from . import publico, views
 
 router = SimpleRouter(trailing_slash=False)
 router.register("locais", views.LocalViewSet, basename="local")
@@ -21,6 +21,9 @@ router.register(f"{GRADE}/indisponibilidades-local", views.IndisponibilidadeLoca
 router.register(f"{GRADE}/conflitos", views.ConflitosViewSet, basename="conflito")
 
 urlpatterns = [
+    path("publico/<slug:slug>", publico.PublicoView.as_view(), name="publico"),
+    path("publico/<slug:slug>/exportar", publico.ExportarPublicoView.as_view(), name="publico-exportar"),
+    path("grades/<int:grade_id>/exportar", publico.ExportarGradeView.as_view(), name="grade-exportar"),
     path(
         "grades/<int:grade_id>/restricoes",
         views.RestricoesViewSet.as_view({"get": "obter", "patch": "alterar"}),

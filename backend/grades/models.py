@@ -178,7 +178,7 @@ class Aula(DaGrade):
     horario = models.ForeignKey(Horario, on_delete=models.CASCADE, related_name="aulas")
 
     class Meta:
-        ordering = ["dia", "horario__inicio"]
+        ordering = ["dia", "horario__inicio", "grupo__nome"]
         indexes = [models.Index(fields=["grade", "dia", "horario"])]
 
 

@@ -330,3 +330,66 @@ class CicloDeVidaTests(CenarioMontagem):
         self.assertEqual(len(mail.outbox), 1)  # não reenvia a cada minuto
         # O administrador confirma manualmente
         self.assertEqual(self.c.post(f"{self.base}/publicar", {"forcar": True}, format="json").status_code, 200)
+
+
+class ConsultaPublicaTests(CenarioMontagem):
+    def setUp(self):
+        super().setUp()
+        from rest_framework.test import APIClient
+
+        self.anonimo = APIClient()
+        self.slug = self.escola.slug
+        self.aula(grupo=self.g1, local=self.local)
+        self.aula(grupo=self.g2)
+
+    def publicar(self):
+        self.assertEqual(self.c.post(f"{self.base}/publicar", {"forcar": True}, format="json").status_code, 200)
+
+    def test_sem_grade_publicada(self):
+        r = self.anonimo.get(f"/api/publico/{self.slug}")
+        self.assertEqual(r.status_code, 200)
+        self.assertIsNone(r.json()["grade"])
+        self.assertEqual(self.anonimo.get(f"/api/publico/{self.slug}/exportar").status_code, 404)
+
+    def test_escola_inexistente(self):
+        self.assertEqual(self.anonimo.get("/api/publico/nao-existe").status_code, 404)
+
+    def test_grade_publicada_sem_login(self):
+        self.publicar()
+        r = self.anonimo.get(f"/api/publico/{self.slug}").json()
+        self.assertEqual(r["grade"]["nome"], "2027.1")
+        self.assertEqual(len(r["aulas"]), 2)
+        self.assertEqual(r["professores"][0]["nome"], "João")
+
+    def test_rascunho_nao_aparece_no_publico(self):
+        self.publicar()
+        rascunho = self.c.post(f"{self.base}/copiar", {"nome": "Rascunho"}, format="json").json()
+        self.c.post(f"/api/grades/{rascunho['id']}/turmas", {"nome": "Turma secreta"})
+        nomes = [t["nome"] for t in self.anonimo.get(f"/api/publico/{self.slug}").json()["turmas"]]
+        self.assertNotIn("Turma secreta", nomes)
+
+    def test_exportar_csv_xlsx_pdf(self):
+        self.publicar()
+        url = f"/api/publico/{self.slug}/exportar"
+        csv = self.anonimo.get(url, {"visao": "turma", "formato": "csv", "ids": str(self.turma)})
+        self.assertEqual(csv.status_code, 200)
+        self.assertIn('filename="grade-2027-1-1o-a.csv"', csv["Content-Disposition"])
+        texto = csv.content.decode("utf-8-sig")
+        self.assertIn("Turma;Turno;Horário;Segunda", texto)
+        self.assertIn("Matemática (Grupo 1) · João · Sala 1 | Matemática (Grupo 2) · João · sem local", texto)
+        xlsx = self.anonimo.get(url, {"visao": "professor", "formato": "xlsx"})
+        self.assertEqual(xlsx.status_code, 200)
+        self.assertTrue(xlsx.content.startswith(b"PK"))
+        pdf = self.anonimo.get(url, {"visao": "local", "formato": "pdf"})
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
+        self.assertEqual(self.anonimo.get(url, {"formato": "doc"}).status_code, 400)
+
+    def test_exportacao_em_lote_do_administrador(self):
+        from openpyxl import load_workbook
+        import io
+
+        self.c.post(f"{self.base}/turmas", {"nome": "1º B"})
+        r = self.c.get(f"{self.base}/exportar", {"visao": "turma", "formato": "xlsx", "ids": "todos"})
+        self.assertEqual(r.status_code, 200)  # rascunho também pode ser exportado pelo administrador
+        self.assertEqual(load_workbook(io.BytesIO(r.content)).sheetnames, ["1º A", "1º B"])
+        self.assertEqual(self.anonimo.get(f"{self.base}/exportar").status_code, 403)

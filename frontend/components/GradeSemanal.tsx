@@ -20,11 +20,15 @@ export function GradeSemanal({
   horarios,
   conteudo,
   soltavel = false,
+  numDias = DIAS.length,
 }: {
   horarios: Horario[];
   conteudo: (slot: DadosSlot) => ReactNode;
   soltavel?: boolean;
+  /** 5 = segunda a sexta; 6 = inclui sábado. */
+  numDias?: number;
 }) {
+  const dias = DIAS.slice(0, numDias);
   const turnos = TURNOS.filter((t) => horarios.some((h) => h.turno === t.valor));
   if (!turnos.length) return <p className="vazio">Cadastre os horários da escola (menu Horários) para montar a grade.</p>;
 
@@ -33,7 +37,7 @@ export function GradeSemanal({
       <thead>
         <tr>
           <th className="hora">Horário</th>
-          {DIAS.map((d) => (
+          {dias.map((d) => (
             <th key={d}>{d}</th>
           ))}
         </tr>
@@ -42,7 +46,7 @@ export function GradeSemanal({
         {turnos.map((t) => (
           <Fragment key={t.valor}>
             <tr className="linha-turno">
-              <td colSpan={DIAS.length + 1}>{rotuloTurno(t.valor)}</td>
+              <td colSpan={dias.length + 1}>{rotuloTurno(t.valor)}</td>
             </tr>
             {horarios
               .filter((h) => h.turno === t.valor)
@@ -52,7 +56,7 @@ export function GradeSemanal({
                     <td className="hora">
                       {h.inicio}–{h.fim}
                     </td>
-                    <td colSpan={DIAS.length}>Intervalo</td>
+                    <td colSpan={dias.length}>Intervalo</td>
                   </tr>
                 ) : (
                   <tr key={h.id}>
@@ -61,7 +65,7 @@ export function GradeSemanal({
                       <br />
                       <small>{h.fim}</small>
                     </td>
-                    {DIAS.map((_, dia) => (
+                    {dias.map((_, dia) => (
                       <Celula key={dia} dia={dia} horario={h.id} soltavel={soltavel}>
                         {conteudo({ dia, horario: h.id })}
                       </Celula>

@@ -6,10 +6,10 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { EditorAula, RascunhoAula } from "@/components/EditorAula";
 import { Bloco, DadosSlot, GradeSemanal } from "@/components/GradeSemanal";
 import { api, ApiError, textoErro } from "@/lib/api";
+import { linhasDoBloco, Visao } from "@/components/LinhasBloco";
 import { useGrade } from "@/lib/grade";
-import { Aula, aulasColocadas, Conflito, corTexto, DadosGrade, porId, sugestao, useDadosGrade } from "@/lib/montagem";
+import { Aula, aulasColocadas, Conflito, corTexto, porId, sugestao, useDadosGrade } from "@/lib/montagem";
 
-type Visao = "turma" | "professor" | "local";
 const VISOES: { valor: Visao; rotulo: string }[] = [
   { valor: "turma", rotulo: "Por turma" },
   { valor: "professor", rotulo: "Por professor" },
@@ -20,21 +20,6 @@ class Cancelado extends Error {}
 
 type RespostaAula = Aula & { conflitos?: Conflito[] };
 type AvisoRestricao = { conflitos: Conflito[]; desfazer: () => Promise<unknown> };
-
-function linhasDoBloco(aula: Aula, dados: DadosGrade, visao: Visao): ReactNode[] {
-  const disc = porId(dados.disciplinas, aula.disciplina);
-  const turma = porId(dados.turmas, aula.turma);
-  const grupo = porId(dados.grupos, aula.grupo);
-  const prof = porId(dados.professores, aula.professor);
-  const local = porId(dados.locais, aula.local);
-  const nomeTurma = `${turma?.nome ?? "?"}${grupo ? ` · ${grupo.nome}` : ""}`;
-  const semLocal = <span className="sem-local">⚠ sem local</span>;
-  const nomeProf = prof?.nome ?? <em>sem professor</em>;
-  if (visao === "turma")
-    return [<strong key="d">{disc?.nome}{grupo ? ` · ${grupo.nome}` : ""}</strong>, nomeProf, local?.nome ?? semLocal];
-  if (visao === "professor") return [<strong key="t">{nomeTurma}</strong>, disc?.nome, local?.nome ?? semLocal];
-  return [<strong key="t">{nomeTurma}</strong>, disc?.nome, nomeProf];
-}
 
 export default function Montagem() {
   const { grade: gradeAtual } = useGrade();

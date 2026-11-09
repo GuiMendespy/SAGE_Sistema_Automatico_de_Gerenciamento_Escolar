@@ -220,3 +220,35 @@ table.grade-semanal { width: 100%; border-collapse: collapse; table-layout: fixe
 .aviso ul { margin: 8px 0 0; padding-left: 20px; }
 button.link { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .cabecalho-grade { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+
+/* ---------- Exportação ---------- */
+.lista-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px 16px; margin: 8px 0 4px; }
+.linha-check { display: inline-flex; align-items: center; gap: 6px; padding: 3px 0; cursor: pointer; }
+
+/* ---------- Consulta pública ---------- */
+.publico { max-width: 1280px; margin: 0 auto; padding: 24px 16px 48px; }
+.publico-topo h1 { margin: 0; font-size: 1.6rem; }
+.publico-topo .sub { margin: 4px 0 16px; }
+.publico-filtros { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.publico-filtros select { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 1rem; min-width: 200px; background: #fff; }
+.publico-filtros .exportar { display: flex; gap: 6px; align-items: center; margin-left: auto; color: var(--muted); font-size: 0.9rem; }
+.publico .celula { height: auto; min-height: 56px; }
+.publico .bloco { cursor: default; }
+.so-celular { display: none; }
+.dias-celular { display: flex; gap: 4px; margin-bottom: 12px; position: sticky; top: 0; background: var(--bg); padding: 6px 0; z-index: 5; }
+.dias-celular button { flex: 1; padding: 10px 0; border: 1px solid var(--border); border-radius: 8px; background: #fff; font-size: 0.95rem; cursor: pointer; }
+.dias-celular button.ativo { background: var(--primary); color: #fff; border-color: var(--primary); }
+.turno-celular { font-size: 0.8rem; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
+.horario-celular { display: flex; gap: 10px; align-items: stretch; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-bottom: 6px; }
+.horario-celular .hora { width: 48px; flex-shrink: 0; font-size: 0.85rem; color: var(--muted); text-align: center; }
+.horario-celular .celula-blocos { flex: 1; min-width: 0; align-items: stretch; }
+.horario-celular .bloco { font-size: 0.85rem; padding: 6px 8px; }
+.horario-celular.intervalo { background: #f8fafc; color: var(--muted); font-size: 0.85rem; align-items: center; }
+.horario-celular .livre { color: #cbd5e1; align-self: center; }
+@media (max-width: 760px) {
+  .so-desktop { display: none; }
+  .so-celular { display: block; }
+  .publico-filtros .seg, .publico-filtros select { width: 100%; }
+  .publico-filtros .seg button { flex: 1; }
+  .publico-filtros .exportar { margin-left: 0; }
+}

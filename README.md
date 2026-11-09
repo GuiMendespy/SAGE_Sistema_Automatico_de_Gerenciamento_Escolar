@@ -1,6 +1,6 @@
 # SAGE — Sistema de Grade de Aulas
 
-Especificação: [ESPECIFICAÇÃO.md](ESPECIFICAÇÃO.md). Fase atual: **5 — Ciclo de vida**.
+Especificação: [ESPECIFICAÇÃO.md](ESPECIFICAÇÃO.md). Fase atual: **6 — Consulta pública**.
 
 Cada fase está numa branch própria, empilhada sobre a anterior (`fase-1-base` → `fase-2-cadastros` → …).
 Ao trocar para uma branch **anterior**, o banco pode ter migrations de fases posteriores: recrie-o com
@@ -17,6 +17,7 @@ backend/    Django + DRF
             Restricoes, IndisponibilidadeProfessor/Local; conflitos.py (detecção)
 frontend/   Next.js (App Router)
   app/(admin)/  área logada: painel, grades, locais, horários
+  app/escola/[slug]/  consulta pública (sem login)
 docker-compose.yml   db (PostgreSQL 16), backend (:8000), frontend (:3000),
                      agendador (publicação automática), mailpit (e-mails de dev, :8025)
 ```
@@ -118,3 +119,18 @@ Todo POST exige o cabeçalho `X-CSRFToken` com o valor do cookie `csrftoken`.
 - O serviço `agendador` roda `python manage.py publicar_agendadas` a cada minuto. Grade com restrição quebrada **não é
   publicada**: fica "travada" e todos os administradores recebem um e-mail (uma vez). O administrador confirma
   publicando manualmente.
+
+### Fase 6 — Consulta pública e exportação
+
+- Página pública: `http://localhost:3000/escola/<slug>` (o link aparece no Painel). Mostra só a grade **publicada**,
+  com filtros por turma, professor e local (ficam na URL, ex.: `?visao=professor&id=3`). No celular, mostra um dia por vez.
+- Grupos de uma turma aparecem lado a lado na mesma célula.
+
+| Rota | Descrição |
+| --- | --- |
+| `GET /api/publico/<slug>` | Sem login. Grade publicada e cadastros necessários para exibi-la |
+| `GET /api/publico/<slug>/exportar?visao=&formato=&ids=` | Sem login. Exporta a visão atual |
+| `GET /api/grades/<id>/exportar?visao=&formato=&ids=todos` | Administrador: exportação em lote de qualquer grade (aba "Exportar") |
+
+`visao`: `turma` · `professor` · `local`. `formato`: `pdf` (uma página por item) · `xlsx` (uma aba por item) ·
+`csv` (um arquivo, separador `;`). `ids`: `todos` ou `1,2,3`.

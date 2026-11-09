@@ -1,12 +1,13 @@
 "use client";
 
 import { DndContext, DragEndEvent, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
+import Link from "next/link";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { EditorAula, RascunhoAula } from "@/components/EditorAula";
 import { Bloco, DadosSlot, GradeSemanal } from "@/components/GradeSemanal";
 import { api, ApiError, textoErro } from "@/lib/api";
 import { useGrade } from "@/lib/grade";
-import { Aula, aulasColocadas, corTexto, DadosGrade, porId, sugestao, useDadosGrade } from "@/lib/montagem";
+import { Aula, aulasColocadas, Conflito, corTexto, DadosGrade, porId, sugestao, useDadosGrade } from "@/lib/montagem";
 
 type Visao = "turma" | "professor" | "local";
 const VISOES: { valor: Visao; rotulo: string }[] = [
@@ -16,6 +17,9 @@ const VISOES: { valor: Visao; rotulo: string }[] = [
 ];
 
 class Cancelado extends Error {}
+
+type RespostaAula = Aula & { conflitos?: Conflito[] };
+type AvisoRestricao = { conflitos: Conflito[]; desfazer: () => Promise<unknown> };
 
 function linhasDoBloco(aula: Aula, dados: DadosGrade, visao: Visao): ReactNode[] {
   const disc = porId(dados.disciplinas, aula.disciplina);
@@ -40,6 +44,8 @@ export default function Montagem() {
   const [selecionado, setSelecionado] = useState<number | null>(null);
   const [editor, setEditor] = useState<RascunhoAula | null>(null);
   const [mensagem, setMensagem] = useState("");
+  const [aviso, setAviso] = useState<AvisoRestricao | null>(null);
+  const [verConflitos, setVerConflitos] = useState(false);
   const sensores = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   // A versão acompanha o que foi carregado: a grade é buscada antes dos demais dados.
@@ -80,13 +86,20 @@ export default function Montagem() {
     }
   }
 
-  /** Roda a operação e recarrega. Devolve a mensagem de erro (ou null). */
-  async function executar(op: () => Promise<unknown>): Promise<string | null> {
+  /**
+   * Roda a operação e recarrega. Devolve a mensagem de erro (ou null).
+   * Se a resposta trouxer restrições quebradas, pergunta se mantém, desfaz ou muda a restrição.
+   */
+  async function executar(
+    op: () => Promise<RespostaAula | undefined>,
+    criarDesfazer?: (r: RespostaAula) => () => Promise<unknown>,
+  ): Promise<string | null> {
     setMensagem("");
     try {
-      await op();
+      const r = await op();
       await recarregar();
       setEditor(null);
+      if (r?.conflitos?.length && criarDesfazer) setAviso({ conflitos: r.conflitos, desfazer: criarDesfazer(r) });
       return null;
     } catch (e) {
       if (e instanceof Cancelado) {
@@ -99,8 +112,15 @@ export default function Montagem() {
 
   function salvarAula(aula: RascunhoAula) {
     const { id, ...campos } = aula;
-    return executar(() =>
-      id ? enviar("PATCH", `${base}/aulas/${id}`, campos) : enviar("POST", `${base}/aulas`, campos),
+    if (!id)
+      return executar(
+        () => enviar<RespostaAula>("POST", `${base}/aulas`, campos),
+        (r) => () => enviar("DELETE", `${base}/aulas/${r.id}`),
+      );
+    const { id: _, ...antes } = porId(dados!.aulas, id)!;
+    return executar(
+      () => enviar<RespostaAula>("PATCH", `${base}/aulas/${id}`, campos),
+      () => () => enviar("PATCH", `${base}/aulas/${id}`, antes),
     );
   }
 
@@ -117,8 +137,10 @@ export default function Montagem() {
         horario: destino.horario,
       });
     } else if (origem.aula.dia !== destino.dia || origem.aula.horario !== destino.horario) {
-      const erro = await executar(() =>
-        enviar("PATCH", `${base}/aulas/${origem.aula.id}`, { dia: destino.dia, horario: destino.horario }),
+      const { id, dia, horario } = origem.aula;
+      const erro = await executar(
+        () => enviar<RespostaAula>("PATCH", `${base}/aulas/${id}`, { dia: destino.dia, horario: destino.horario }),
+        () => () => enviar("PATCH", `${base}/aulas/${id}`, { dia, horario }),
       );
       if (erro) setMensagem(erro);
     }
@@ -127,6 +149,8 @@ export default function Montagem() {
   const daVisao = (a: Aula) =>
     visao === "turma" ? a.turma === selecionado : visao === "professor" ? a.professor === selecionado : a.local === selecionado;
   const aulasVisao = dados.aulas.filter(daVisao);
+  const emConflito = new Set(dados.conflitos.flatMap((c) => c.aulas));
+  const conflitosVisao = dados.conflitos.filter((c) => c.aulas.some((id) => aulasVisao.some((a) => a.id === id)));
 
   // Painel de pendentes (só na visão por turma)
   const cargasTurma = visao === "turma" ? dados.cargas.filter((c) => c.turma === selecionado) : [];
@@ -172,6 +196,22 @@ export default function Montagem() {
         )}
       </div>
       {mensagem && <div className="aviso">{mensagem}</div>}
+      {dados.conflitos.length > 0 && (
+        <div className="aviso conflitos">
+          <button className="link" onClick={() => setVerConflitos((v) => !v)}>
+            ⚠ {dados.conflitos.length} restrição(ões) quebrada(s) nesta grade
+            {conflitosVisao.length ? `, ${conflitosVisao.length} nesta visão` : ""} {verConflitos ? "▲" : "▼"}
+          </button>{" "}
+          · <Link href={`${base}/restricoes`}>configurar restrições</Link>
+          {verConflitos && (
+            <ul>
+              {dados.conflitos.map((c, i) => (
+                <li key={i}>{c.mensagem}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="montagem">
         {visao === "turma" && (
@@ -226,7 +266,7 @@ export default function Montagem() {
                       arrastavel={editavel && visao === "turma"}
                       cor={cor}
                       corDoTexto={corTexto(cor)}
-                      destaque={a.local == null ? "aviso" : undefined}
+                      destaque={emConflito.has(a.id) ? "conflito" : a.local == null ? "aviso" : undefined}
                       onClick={() => setEditor(a)}
                     >
                       {linhasDoBloco(a, dados, visao).map((l, i) => (
@@ -250,6 +290,43 @@ export default function Montagem() {
           aoSalvar={salvarAula}
           aoRemover={() => executar(() => enviar("DELETE", `${base}/aulas/${editor.id}`))}
         />
+      )}
+
+      {aviso && (
+        <div className="modal-fundo">
+          <div className="modal">
+            <h3>⚠ Restrição quebrada</h3>
+            <ul>
+              {aviso.conflitos.map((c, i) => (
+                <li key={i}>{c.mensagem}</li>
+              ))}
+            </ul>
+            <p>Quer manter assim ou mudar a restrição?</p>
+            <div className="modal-acoes">
+              <Link className="btn" href={`${base}/restricoes`}>
+                Mudar restrições
+              </Link>
+              <span style={{ flex: 1 }} />
+              <button
+                className="btn"
+                onClick={async () => {
+                  const desfazer = aviso.desfazer;
+                  setAviso(null);
+                  const erro = await executar(async () => {
+                    await desfazer();
+                    return undefined;
+                  });
+                  if (erro) setMensagem(erro);
+                }}
+              >
+                Desfazer
+              </button>
+              <button className="btn prim" onClick={() => setAviso(null)} autoFocus>
+                Manter assim
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </DndContext>
   );

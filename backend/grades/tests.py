@@ -81,7 +81,9 @@ class CadastrosTests(TestCase):
         self.assertEqual(APIClient().get("/api/locais").status_code, 403)
 
 
-class MontagemTests(TestCase):
+class CenarioMontagem(TestCase):
+    """Cenário: turma 1º A com dois grupos, Matemática, João, Sala 1, um horário e um intervalo."""
+
     def setUp(self):
         from .models import Grade, Horario
 
@@ -105,6 +107,8 @@ class MontagemTests(TestCase):
         dados.update(extra)
         return self.c.post(f"{self.base}/aulas", dados, format="json")
 
+
+class MontagemTests(CenarioMontagem):
     def test_criar_mover_e_remover_aula(self):
         r = self.aula(local=self.local)
         self.assertEqual(r.status_code, 201, r.content)
@@ -171,3 +175,58 @@ class MontagemTests(TestCase):
         self.aula()
         self.c.delete(f"{self.base}/professores/{self.prof}")
         self.assertIsNone(Aula.objects.get().professor)
+
+
+class RestricoesTests(CenarioMontagem):
+    def setUp(self):
+        super().setUp()
+        self.turma_b = self.c.post(f"{self.base}/turmas", {"nome": "1º B"}).json()["id"]
+        self.fis = self.c.post(f"{self.base}/disciplinas", {"nome": "Física"}).json()["id"]
+        self.sala2 = self.c.post("/api/locais", {"nome": "Sala 2"}).json()["id"]
+
+    def tipos(self):
+        return sorted(c["tipo"] for c in self.c.get(f"{self.base}/conflitos").json())
+
+    def test_padroes(self):
+        r = self.c.get(f"{self.base}/restricoes").json()
+        self.assertEqual(r, {"professor_dois_lugares": True, "local_duplo": True, "turmas_juntas_permitido": False})
+
+    def test_professor_em_dois_lugares_avisa_mas_nao_bloqueia(self):
+        self.aula(local=self.local)
+        r = self.aula(turma=self.turma_b, disciplina=self.fis, local=self.sala2)
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual([c["tipo"] for c in r.json()["conflitos"]], ["professor_dois_lugares"])
+        self.c.patch(f"{self.base}/restricoes", {"professor_dois_lugares": False}, format="json")
+        self.assertEqual(self.tipos(), [])
+
+    def test_turmas_juntas(self):
+        self.aula(local=self.local)
+        r = self.aula(turma=self.turma_b, local=self.local)  # mesmo professor, disciplina e local
+        self.assertEqual([c["tipo"] for c in r.json()["conflitos"]], ["turmas_juntas"])
+        self.c.patch(f"{self.base}/restricoes", {"turmas_juntas_permitido": True}, format="json")
+        self.assertEqual(self.tipos(), [])
+
+    def test_local_duplo(self):
+        prof2 = self.c.post(f"{self.base}/professores", {"nome": "Maria"}).json()["id"]
+        self.aula(local=self.local)
+        r = self.aula(turma=self.turma_b, disciplina=self.fis, professor=prof2, local=self.local)
+        self.assertEqual([c["tipo"] for c in r.json()["conflitos"]], ["local_duplo"])
+        self.c.patch(f"{self.base}/restricoes", {"local_duplo": False}, format="json")
+        self.assertEqual(self.tipos(), [])
+
+    def test_grupos_da_mesma_turma_com_mesmo_professor_nao_sao_turmas_juntas(self):
+        self.aula(grupo=self.g1, local=self.local)
+        self.aula(grupo=self.g2, local=self.local)
+        self.assertEqual(self.tipos(), [])
+
+    def test_indisponibilidade_de_professor_e_local(self):
+        url_p = f"{self.base}/indisponibilidades-professor"
+        ind = {"professor": self.prof, "dia": 0, "horario": self.h1}
+        self.assertEqual(self.c.post(url_p, ind, format="json").status_code, 201)
+        self.assertEqual(self.c.post(url_p, ind, format="json").status_code, 200)  # idempotente
+        self.c.post(f"{self.base}/indisponibilidades-local", {"local": self.local, "dia": 0, "horario": self.h1}, format="json")
+        r = self.aula(local=self.local)
+        self.assertEqual(sorted(c["tipo"] for c in r.json()["conflitos"]), ["local_indisponivel", "professor_indisponivel"])
+        id_ = self.c.get(url_p).json()[0]["id"]
+        self.c.delete(f"{url_p}/{id_}")
+        self.assertEqual(self.tipos(), ["local_indisponivel"])

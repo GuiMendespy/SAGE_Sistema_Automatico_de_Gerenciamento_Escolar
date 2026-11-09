@@ -8,7 +8,7 @@ export default function GradeInicio() {
   const router = useRouter();
   const { base } = useGrade();
   useEffect(() => {
-    router.replace(`${base}/turmas`);
+    router.replace(`${base}/restricoes`);
   }, [router, base]);
   return null;
 }

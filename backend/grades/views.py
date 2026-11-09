@@ -8,7 +8,21 @@ from rest_framework.response import Response
 
 from contas.permissions import EhAdministrador
 
-from .models import Aula, Carga, Disciplina, Grade, Grupo, Horario, Local, Professor, Turma
+from .conflitos import conflitos_da_aula, detectar
+from .models import (
+    Aula,
+    Carga,
+    Disciplina,
+    Grade,
+    Grupo,
+    Horario,
+    IndisponibilidadeLocal,
+    IndisponibilidadeProfessor,
+    Local,
+    Professor,
+    Restricoes,
+    Turma,
+)
 from .serializers import (
     AulaSerializer,
     CargaSerializer,
@@ -16,8 +30,11 @@ from .serializers import (
     GradeSerializer,
     GrupoSerializer,
     HorarioSerializer,
+    IndisponibilidadeLocalSerializer,
+    IndisponibilidadeProfessorSerializer,
     LocalSerializer,
     ProfessorSerializer,
+    RestricoesSerializer,
     TurmaSerializer,
 )
 
@@ -206,5 +223,73 @@ class CargaViewSet(DaGradeViewSet):
 
 
 class AulaViewSet(DaGradeViewSet):
+    """Ao criar ou alterar uma aula, a resposta traz `conflitos`: restrições quebradas que a envolvem."""
+
     model = Aula
     serializer_class = AulaSerializer
+
+    def _com_conflitos(self, resposta):
+        if resposta.status_code < 300 and isinstance(resposta.data, dict) and "id" in resposta.data:
+            resposta.data["conflitos"] = conflitos_da_aula(self.grade, resposta.data["id"])
+        return resposta
+
+    def create(self, request, *args, **kwargs):
+        return self._com_conflitos(super().create(request, *args, **kwargs))
+
+    def update(self, request, *args, **kwargs):
+        return self._com_conflitos(super().update(request, *args, **kwargs))
+
+
+class RestricoesViewSet(DaGradeViewSet):
+    """GET/PATCH /api/grades/<id>/restricoes (uma configuração por grade)."""
+
+    model = Restricoes
+    serializer_class = RestricoesSerializer
+
+    def get_object(self):
+        return Restricoes.da_grade(self.grade)
+
+    def obter(self, request, *args, **kwargs):
+        return Response(self.get_serializer(self.get_object()).data)
+
+    def alterar(self, request, *args, **kwargs):
+        serializer = self.get_serializer(self.get_object(), data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        self.marcar_alteracao()
+        return Response(serializer.data)
+
+
+class IndisponibilidadeViewSet(DaGradeViewSet):
+    """POST cria (idempotente); DELETE remove. Usado para marcar/desmarcar células."""
+
+    http_method_names = ["get", "post", "delete"]
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        obj, criado = self.model.objects.get_or_create(
+            escola=request.escola, grade=self.grade, **serializer.validated_data
+        )
+        if criado:
+            self.marcar_alteracao()
+        codigo = status.HTTP_201_CREATED if criado else status.HTTP_200_OK
+        return Response(self.get_serializer(obj).data, status=codigo)
+
+
+class IndisponibilidadeProfessorViewSet(IndisponibilidadeViewSet):
+    model = IndisponibilidadeProfessor
+    serializer_class = IndisponibilidadeProfessorSerializer
+
+
+class IndisponibilidadeLocalViewSet(IndisponibilidadeViewSet):
+    model = IndisponibilidadeLocal
+    serializer_class = IndisponibilidadeLocalSerializer
+
+
+class ConflitosViewSet(DaGradeViewSet):
+    model = Aula
+    http_method_names = ["get"]
+
+    def list(self, request, *args, **kwargs):
+        return Response(detectar(self.grade))

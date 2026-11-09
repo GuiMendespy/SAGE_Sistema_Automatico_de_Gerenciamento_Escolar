@@ -1,6 +1,6 @@
 # SAGE — Sistema de Grade de Aulas
 
-Especificação: [ESPECIFICAÇÃO.md](ESPECIFICAÇÃO.md). Fase atual: **3 — Montagem**.
+Especificação: [ESPECIFICAÇÃO.md](ESPECIFICAÇÃO.md). Fase atual: **4 — Restrições**.
 
 Cada fase está numa branch própria, empilhada sobre a anterior (`fase-1-base` → `fase-2-cadastros` → …).
 Ao trocar para uma branch **anterior**, o banco pode ter migrations de fases posteriores: recrie-o com
@@ -13,7 +13,8 @@ O protótipo estático antigo (`index.html`, `script.js`, `horarios.json`) conti
 ```
 backend/    Django + DRF
   contas/   Usuario, Escola, Administrador, login
-  grades/   Local, Horario, Grade, Turma, Grupo, Professor, Disciplina, Carga, Aula
+  grades/   Local, Horario, Grade, Turma, Grupo, Professor, Disciplina, Carga, Aula,
+            Restricoes, IndisponibilidadeProfessor/Local; conflitos.py (detecção)
 frontend/   Next.js (App Router)
   app/(admin)/  área logada: painel, grades, locais, horários
 docker-compose.yml   db (PostgreSQL 16), backend (:8000), frontend (:3000)
@@ -85,5 +86,20 @@ Só grades em **rascunho** podem ser alteradas (as demais respondem 409).
   mudou desde que foi aberta; o frontend pergunta e reenvia com `X-Forcar: 1` (o último a salvar vence).
 - Excluir local em uso na grade publicada é bloqueado; em rascunhos/arquivadas as aulas ficam "sem local".
 - Excluir professor deixa as aulas "sem professor"; excluir horário remove suas aulas (bloqueado se estiver na publicada).
+
+### Fase 4 — Restrições
+
+| Rota | Descrição |
+| --- | --- |
+| `/api/grades/<id>/restricoes` | GET/PATCH: `professor_dois_lugares` (padrão ligado), `local_duplo` (ligado), `turmas_juntas_permitido` (desligado) |
+| `/api/grades/<id>/indisponibilidades-professor` | `{professor, dia, horario}`; POST idempotente, DELETE remove |
+| `/api/grades/<id>/indisponibilidades-local` | `{local, dia, horario}` |
+| `/api/grades/<id>/conflitos` | Restrições quebradas: `[{tipo, mensagem, aulas: [ids]}]` |
+
+- Restrições **nunca bloqueiam**: criar/alterar aula responde com `conflitos` envolvendo a aula; a tela pergunta
+  *Manter assim / Desfazer / Mudar restrições*.
+- **Turmas juntas** = mesmo horário, mesmo professor, mesma disciplina e mesmo local em turmas diferentes. Isso não conta
+  como "professor em dois lugares" nem como "local ocupado duas vezes"; só avisa se `turmas_juntas_permitido` estiver
+  desligado. Grupos da mesma turma com o mesmo professor não são "turmas juntas".
 
 Todo POST exige o cabeçalho `X-CSRFToken` com o valor do cookie `csrftoken`.

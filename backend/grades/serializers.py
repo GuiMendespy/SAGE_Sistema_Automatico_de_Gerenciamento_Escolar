@@ -3,7 +3,20 @@ from datetime import datetime, timedelta
 from django.db import models
 from rest_framework import serializers
 
-from .models import Aula, Carga, Disciplina, Grade, Grupo, Horario, Local, Professor, Turma
+from .models import (
+    Aula,
+    Carga,
+    Disciplina,
+    Grade,
+    Grupo,
+    Horario,
+    IndisponibilidadeLocal,
+    IndisponibilidadeProfessor,
+    Local,
+    Professor,
+    Restricoes,
+    Turma,
+)
 
 
 def _tem_campo(model, nome):
@@ -148,3 +161,23 @@ class AulaSerializer(EscopoSerializer):
             quem = f"{turma.nome} ({grupo.nome})" if grupo else turma.nome
             raise serializers.ValidationError({"detail": f"{quem} já tem aula neste horário."})
         return attrs
+
+
+class RestricoesSerializer(EscopoSerializer):
+    class Meta:
+        model = Restricoes
+        fields = ["professor_dois_lugares", "local_duplo", "turmas_juntas_permitido"]
+
+
+class IndisponibilidadeProfessorSerializer(EscopoSerializer):
+    class Meta:
+        model = IndisponibilidadeProfessor
+        fields = ["id", "professor", "dia", "horario"]
+        validators = []
+
+
+class IndisponibilidadeLocalSerializer(EscopoSerializer):
+    class Meta:
+        model = IndisponibilidadeLocal
+        fields = ["id", "local", "dia", "horario"]
+        validators = []

@@ -178,3 +178,43 @@ class Aula(DaGrade):
     class Meta:
         ordering = ["dia", "horario__inicio"]
         indexes = [models.Index(fields=["grade", "dia", "horario"])]
+
+
+class Restricoes(DaEscola):
+    """Configuração de restrições de uma grade. Quebrar uma restrição gera aviso, nunca bloqueio."""
+
+    grade = models.OneToOneField(Grade, on_delete=models.CASCADE, related_name="restricoes")
+    professor_dois_lugares = models.BooleanField("avisar professor em dois lugares no mesmo horário", default=True)
+    local_duplo = models.BooleanField("avisar local ocupado duas vezes no mesmo horário", default=True)
+    turmas_juntas_permitido = models.BooleanField("permitir turmas juntas com o mesmo professor", default=False)
+
+    class Meta:
+        verbose_name = "restrições"
+        verbose_name_plural = "restrições"
+
+    @classmethod
+    def da_grade(cls, grade):
+        obj, _ = cls.objects.get_or_create(grade=grade, defaults={"escola_id": grade.escola_id})
+        return obj
+
+
+class IndisponibilidadeProfessor(DaGrade):
+    professor = models.ForeignKey(Professor, on_delete=models.CASCADE, related_name="indisponibilidades")
+    dia = models.PositiveSmallIntegerField(choices=Aula.Dia.choices)
+    horario = models.ForeignKey(Horario, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["professor", "dia", "horario"], name="indisp_professor_unica")
+        ]
+
+
+class IndisponibilidadeLocal(DaGrade):
+    local = models.ForeignKey(Local, on_delete=models.CASCADE, related_name="indisponibilidades")
+    dia = models.PositiveSmallIntegerField(choices=Aula.Dia.choices)
+    horario = models.ForeignKey(Horario, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["grade", "local", "dia", "horario"], name="indisp_local_unica")
+        ]

@@ -22,6 +22,8 @@ export type Aula = {
   horario: number;
 };
 
+export type Conflito = { tipo: string; mensagem: string; aulas: number[] };
+
 export type DadosGrade = {
   grade: Grade;
   horarios: Horario[];
@@ -32,6 +34,7 @@ export type DadosGrade = {
   disciplinas: Disciplina[];
   cargas: Carga[];
   aulas: Aula[];
+  conflitos: Conflito[];
 };
 
 /** Carrega tudo que a tela de montagem precisa. A grade vem primeiro: a versão nunca é mais nova que os dados. */
@@ -41,7 +44,7 @@ export function useDadosGrade(gradeId: number) {
   const recarregar = useCallback(async () => {
     const base = `/grades/${gradeId}`;
     const grade = await api<Grade>(base);
-    const [horarios, locais, turmas, grupos, professores, disciplinas, cargas, aulas] = await Promise.all([
+    const [horarios, locais, turmas, grupos, professores, disciplinas, cargas, aulas, conflitos] = await Promise.all([
       api<Horario[]>("/horarios"),
       api<Local[]>("/locais"),
       api<Turma[]>(`${base}/turmas`),
@@ -50,8 +53,9 @@ export function useDadosGrade(gradeId: number) {
       api<Disciplina[]>(`${base}/disciplinas`),
       api<Carga[]>(`${base}/cargas`),
       api<Aula[]>(`${base}/aulas`),
+      api<Conflito[]>(`${base}/conflitos`),
     ]);
-    const d = { grade, horarios, locais, turmas, grupos, professores, disciplinas, cargas, aulas };
+    const d = { grade, horarios, locais, turmas, grupos, professores, disciplinas, cargas, aulas, conflitos };
     setDados(d);
     return d;
   }, [gradeId]);
@@ -81,9 +85,17 @@ export function aulasColocadas(aulas: Aula[], turma: number, disciplina: number)
   return slots.size;
 }
 
-/** Sugere professor e local usados por último nesta turma + disciplina. */
+/**
+ * Sugere professor e local: os usados por último nesta turma + disciplina; se não houver,
+ * o professor que mais dá esta disciplina nas outras turmas da grade.
+ */
 export function sugestao(aulas: Aula[], turma: number, disciplina: number) {
   const anteriores = aulas.filter((a) => a.turma === turma && a.disciplina === disciplina);
   const ultima = anteriores[anteriores.length - 1];
-  return { professor: ultima?.professor ?? null, local: ultima?.local ?? null };
+  if (ultima) return { professor: ultima.professor, local: ultima.local };
+  const contagem = new Map<number, number>();
+  for (const a of aulas)
+    if (a.disciplina === disciplina && a.professor != null) contagem.set(a.professor, (contagem.get(a.professor) ?? 0) + 1);
+  const professor = [...contagem.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null;
+  return { professor, local: null };
 }

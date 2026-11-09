@@ -7,6 +7,7 @@ import { api, textoErro } from "@/lib/api";
 import { Grade, GradeProvider, ROTULO_ESTADO } from "@/lib/grade";
 
 const ABAS = [
+  { seg: "restricoes", rotulo: "Restrições" },
   { seg: "turmas", rotulo: "Turmas" },
   { seg: "professores", rotulo: "Professores" },
   { seg: "disciplinas", rotulo: "Disciplinas" },

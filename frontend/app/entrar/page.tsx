@@ -29,7 +29,7 @@ export default function Entrar() {
 
   return (
     <main className="centro">
-      <form className="cartao" onSubmit={enviar}>
+      <form className="cartao" method="post" onSubmit={enviar}>
         <h1>Entrar</h1>
         <p className="sub">Acesso dos administradores da escola.</p>
         {mensagem(erros, "detail") && <p className="erro-geral">{mensagem(erros, "detail")}</p>}

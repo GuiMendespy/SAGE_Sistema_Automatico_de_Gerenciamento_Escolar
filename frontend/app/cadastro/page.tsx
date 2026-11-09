@@ -42,7 +42,7 @@ export default function Cadastro() {
 
   return (
     <main className="centro">
-      <form className="cartao" onSubmit={enviar}>
+      <form className="cartao" method="post" onSubmit={enviar}>
         <h1>Cadastrar escola</h1>
         <p className="sub">Você será o administrador principal da escola.</p>
         {mensagem(erros, "detail") && <p className="erro-geral">{mensagem(erros, "detail")}</p>}

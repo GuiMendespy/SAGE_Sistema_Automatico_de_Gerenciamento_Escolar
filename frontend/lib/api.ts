@@ -28,9 +28,12 @@ async function garantirCsrf(): Promise<string> {
   return token ?? "";
 }
 
-export async function api<T>(caminho: string, opcoes: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function api<T>(
+  caminho: string,
+  opcoes: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+): Promise<T> {
   const method = opcoes.method ?? "GET";
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: "application/json", ...opcoes.headers };
   if (method !== "GET") {
     headers["Content-Type"] = "application/json";
     headers["X-CSRFToken"] = await garantirCsrf();

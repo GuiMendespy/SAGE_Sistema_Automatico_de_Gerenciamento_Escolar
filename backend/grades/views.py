@@ -8,8 +8,9 @@ from rest_framework.response import Response
 
 from contas.permissions import EhAdministrador
 
-from .models import Carga, Disciplina, Grade, Grupo, Horario, Local, Professor, Turma
+from .models import Aula, Carga, Disciplina, Grade, Grupo, Horario, Local, Professor, Turma
 from .serializers import (
+    AulaSerializer,
     CargaSerializer,
     DisciplinaSerializer,
     GradeSerializer,
@@ -19,6 +20,22 @@ from .serializers import (
     ProfessorSerializer,
     TurmaSerializer,
 )
+
+
+class GradeAlterada(APIException):
+    """Edição simultânea: a grade mudou desde que o cliente a abriu (cabeçalho X-Grade-Versao)."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "grade_alterada"
+
+    def __init__(self, versao):
+        super().__init__(
+            {
+                "codigo": "grade_alterada",
+                "versao": versao,
+                "detail": "Esta grade foi alterada por outro administrador desde que você a abriu.",
+            }
+        )
 
 
 class GradeNaoEditavel(APIException):
@@ -61,6 +78,14 @@ class LocalViewSet(DaEscolaViewSet):
     model = Local
     serializer_class = LocalSerializer
 
+    def perform_destroy(self, instance):
+        # Em uso na grade publicada: bloqueado. Só em rascunhos/arquivadas: as aulas ficam "sem local".
+        if Aula.objects.filter(local=instance, grade__estado=Grade.Estado.PUBLICADA).exists():
+            raise ValidationError(
+                {"detail": ["Este local está em uso na grade publicada. Libere esses horários antes de excluí-lo."]}
+            )
+        instance.delete()
+
 
 class HorarioViewSet(DaEscolaViewSet):
     model = Horario
@@ -68,6 +93,13 @@ class HorarioViewSet(DaEscolaViewSet):
 
     def get_queryset(self):
         return super().get_queryset().order_by("inicio")
+
+    def perform_destroy(self, instance):
+        if instance.aulas.filter(grade__estado=Grade.Estado.PUBLICADA).exists():
+            raise ValidationError(
+                {"detail": ["Este horário tem aulas na grade publicada e não pode ser excluído."]}
+            )
+        instance.delete()  # remove junto as aulas deste horário em rascunhos e arquivadas
 
 
 class GradeViewSet(DaEscolaViewSet):
@@ -94,8 +126,13 @@ class DaGradeViewSet(DaEscolaViewSet):
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)  # verifica permissão e define request.escola
         self.grade = get_object_or_404(Grade, pk=self.kwargs["grade_id"], escola=request.escola)
-        if request.method not in SAFE_METHODS and not self.grade.editavel:
-            raise GradeNaoEditavel()
+        if request.method not in SAFE_METHODS:
+            if not self.grade.editavel:
+                raise GradeNaoEditavel()
+            # O último a salvar vence, mas avisa antes se a grade mudou desde que foi aberta.
+            versao_cliente = request.headers.get("X-Grade-Versao")
+            if versao_cliente and request.headers.get("X-Forcar") != "1" and versao_cliente.strip() != str(self.grade.versao):
+                raise GradeAlterada(self.grade.versao)
 
     def get_queryset(self):
         return super().get_queryset().filter(grade=self.grade)
@@ -166,3 +203,8 @@ class CargaViewSet(DaGradeViewSet):
             codigo = status.HTTP_201_CREATED
         self.marcar_alteracao()
         return Response(CargaSerializer(carga, context=self.get_serializer_context()).data, status=codigo)
+
+
+class AulaViewSet(DaGradeViewSet):
+    model = Aula
+    serializer_class = AulaSerializer

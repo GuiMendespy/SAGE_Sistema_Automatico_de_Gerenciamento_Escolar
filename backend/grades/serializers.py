@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta
 
+from django.db import models
 from rest_framework import serializers
 
-from .models import Carga, Disciplina, Grade, Grupo, Horario, Local, Professor, Turma
+from .models import Aula, Carga, Disciplina, Grade, Grupo, Horario, Local, Professor, Turma
 
 
 def _tem_campo(model, nome):
@@ -70,6 +71,8 @@ class HorarioSerializer(EscopoSerializer):
                 raise serializers.ValidationError(
                     {"inicio": f"Sobrepõe o horário {h.inicio:%H:%M}–{h.fim:%H:%M} do mesmo turno."}
                 )
+        if self.instance and attrs.get("intervalo") and self.instance.aulas.exists():
+            raise serializers.ValidationError({"intervalo": "Há aulas neste horário; não dá para transformá-lo em intervalo."})
         return attrs
 
 
@@ -116,3 +119,32 @@ class CargaSerializer(EscopoSerializer):
         if value > 60:
             raise serializers.ValidationError("No máximo 60 aulas por semana.")
         return value
+
+
+class AulaSerializer(EscopoSerializer):
+    class Meta:
+        model = Aula
+        fields = ["id", "turma", "grupo", "disciplina", "professor", "local", "dia", "horario"]
+
+    def validate(self, attrs):
+        def atual(campo):
+            return attrs[campo] if campo in attrs else getattr(self.instance, campo, None)
+
+        turma, grupo, dia, horario = atual("turma"), atual("grupo"), atual("dia"), atual("horario")
+        if horario.intervalo:
+            raise serializers.ValidationError({"horario": "Não é possível colocar aula num intervalo."})
+        if grupo is not None and grupo.turma_id != turma.id:
+            raise serializers.ValidationError({"grupo": "Este grupo não pertence à turma."})
+
+        # Uma turma não pode ter duas aulas no mesmo horário, exceto grupos diferentes.
+        mesmas = Aula.objects.filter(turma=turma, dia=dia, horario=horario)
+        if self.instance:
+            mesmas = mesmas.exclude(pk=self.instance.pk)
+        if grupo is None:
+            ocupado = mesmas.exists()
+        else:
+            ocupado = mesmas.filter(models.Q(grupo__isnull=True) | models.Q(grupo=grupo)).exists()
+        if ocupado:
+            quem = f"{turma.nome} ({grupo.nome})" if grupo else turma.nome
+            raise serializers.ValidationError({"detail": f"{quem} já tem aula neste horário."})
+        return attrs

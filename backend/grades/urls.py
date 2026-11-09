@@ -13,5 +13,6 @@ router.register(f"{GRADE}/grupos", views.GrupoViewSet, basename="grupo")
 router.register(f"{GRADE}/professores", views.ProfessorViewSet, basename="professor")
 router.register(f"{GRADE}/disciplinas", views.DisciplinaViewSet, basename="disciplina")
 router.register(f"{GRADE}/cargas", views.CargaViewSet, basename="carga")
+router.register(f"{GRADE}/aulas", views.AulaViewSet, basename="aula")
 
 urlpatterns = router.urls

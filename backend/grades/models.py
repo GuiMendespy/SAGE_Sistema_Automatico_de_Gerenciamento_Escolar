@@ -154,3 +154,27 @@ class Carga(DaGrade):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["turma", "disciplina"], name="carga_unica")]
+
+
+class Aula(DaGrade):
+    """Um bloco = um horário de aula. Aula dupla = dois blocos seguidos."""
+
+    class Dia(models.IntegerChoices):
+        SEGUNDA = 0, "Segunda"
+        TERCA = 1, "Terça"
+        QUARTA = 2, "Quarta"
+        QUINTA = 3, "Quinta"
+        SEXTA = 4, "Sexta"
+        SABADO = 5, "Sábado"
+
+    turma = models.ForeignKey(Turma, on_delete=models.CASCADE, related_name="aulas")
+    grupo = models.ForeignKey(Grupo, on_delete=models.CASCADE, null=True, blank=True, related_name="aulas")
+    disciplina = models.ForeignKey(Disciplina, on_delete=models.CASCADE, related_name="aulas")
+    professor = models.ForeignKey(Professor, on_delete=models.SET_NULL, null=True, blank=True, related_name="aulas")
+    local = models.ForeignKey(Local, on_delete=models.SET_NULL, null=True, blank=True, related_name="aulas")
+    dia = models.PositiveSmallIntegerField("dia", choices=Dia.choices)
+    horario = models.ForeignKey(Horario, on_delete=models.CASCADE, related_name="aulas")
+
+    class Meta:
+        ordering = ["dia", "horario__inicio"]
+        indexes = [models.Index(fields=["grade", "dia", "horario"])]

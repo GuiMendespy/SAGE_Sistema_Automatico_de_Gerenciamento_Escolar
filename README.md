@@ -1,6 +1,6 @@
 # SAGE — Sistema de Grade de Aulas
 
-Especificação: [ESPECIFICAÇÃO.md](ESPECIFICAÇÃO.md). Fase atual: **2 — Cadastros**.
+Especificação: [ESPECIFICAÇÃO.md](ESPECIFICAÇÃO.md). Fase atual: **3 — Montagem**.
 
 Cada fase está numa branch própria, empilhada sobre a anterior (`fase-1-base` → `fase-2-cadastros` → …).
 Ao trocar para uma branch **anterior**, o banco pode ter migrations de fases posteriores: recrie-o com
@@ -13,7 +13,7 @@ O protótipo estático antigo (`index.html`, `script.js`, `horarios.json`) conti
 ```
 backend/    Django + DRF
   contas/   Usuario, Escola, Administrador, login
-  grades/   Local, Horario, Grade, Turma, Grupo, Professor, Disciplina, Carga
+  grades/   Local, Horario, Grade, Turma, Grupo, Professor, Disciplina, Carga, Aula
 frontend/   Next.js (App Router)
   app/(admin)/  área logada: painel, grades, locais, horários
 docker-compose.yml   db (PostgreSQL 16), backend (:8000), frontend (:3000)
@@ -32,6 +32,17 @@ docker compose up --build
 - App: http://localhost:3000
 - Admin do Django (donos da plataforma): http://localhost:8000/admin
   — crie o login com `docker compose exec backend python manage.py createsuperuser`
+
+### Dados de demonstração
+
+```bash
+docker compose exec backend python manage.py popular_exemplo
+```
+
+Cria a "Escola Exemplo" (login `demo@exemplo.com` / `demo12345!`) com horários, locais, turmas (uma com grupos),
+disciplinas, carga e algumas aulas já colocadas. Rodar de novo recria a escola do zero.
+
+> Ao mudar dependências do frontend (`package.json`), recrie o container com `docker compose up -d --build -V frontend`.
 
 ## Testes automatizados (backend)
 
@@ -62,5 +73,17 @@ Todas as rotas exigem login de administrador e só enxergam dados da escola dele
 | `/api/grades/<id>/cargas` | POST faz *upsert* por (turma, disciplina); `aulas_semana: 0` remove |
 
 Só grades em **rascunho** podem ser alteradas (as demais respondem 409).
+
+### Fase 3 — Montagem
+
+| Rota | Descrição |
+| --- | --- |
+| `/api/grades/<id>/aulas` | Blocos: `turma`, `grupo?`, `disciplina`, `professor?`, `local?`, `dia` (0=segunda … 5=sábado), `horario` |
+
+- Uma turma não pode ter duas aulas no mesmo horário; grupos diferentes podem. Intervalos não recebem aula.
+- **Edição simultânea:** escritas com o cabeçalho `X-Grade-Versao` respondem 409 (`codigo: grade_alterada`) se a grade
+  mudou desde que foi aberta; o frontend pergunta e reenvia com `X-Forcar: 1` (o último a salvar vence).
+- Excluir local em uso na grade publicada é bloqueado; em rascunhos/arquivadas as aulas ficam "sem local".
+- Excluir professor deixa as aulas "sem professor"; excluir horário remove suas aulas (bloqueado se estiver na publicada).
 
 Todo POST exige o cabeçalho `X-CSRFToken` com o valor do cookie `csrftoken`.

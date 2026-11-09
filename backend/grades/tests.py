@@ -79,3 +79,95 @@ class CadastrosTests(TestCase):
         from rest_framework.test import APIClient
 
         self.assertEqual(APIClient().get("/api/locais").status_code, 403)
+
+
+class MontagemTests(TestCase):
+    def setUp(self):
+        from .models import Grade, Horario
+
+        self.escola, usuario = criar_escola("Escola A")
+        self.c = cliente(usuario)
+        self.grade = self.c.post("/api/grades", {"nome": "2027.1"}).json()
+        self.base = f"/api/grades/{self.grade['id']}"
+        self.h1 = self.c.post("/api/horarios", {"turno": "manha", "inicio": "07:00", "duracao_minutos": 50}).json()["id"]
+        self.rec = self.c.post(
+            "/api/horarios", {"turno": "manha", "inicio": "07:50", "duracao_minutos": 20, "intervalo": True}
+        ).json()["id"]
+        self.turma = self.c.post(f"{self.base}/turmas", {"nome": "1º A"}).json()["id"]
+        self.g1 = self.c.post(f"{self.base}/grupos", {"turma": self.turma, "nome": "Grupo 1"}).json()["id"]
+        self.g2 = self.c.post(f"{self.base}/grupos", {"turma": self.turma, "nome": "Grupo 2"}).json()["id"]
+        self.mat = self.c.post(f"{self.base}/disciplinas", {"nome": "Matemática"}).json()["id"]
+        self.prof = self.c.post(f"{self.base}/professores", {"nome": "João"}).json()["id"]
+        self.local = self.c.post("/api/locais", {"nome": "Sala 1"}).json()["id"]
+
+    def aula(self, **extra):
+        dados = {"turma": self.turma, "disciplina": self.mat, "professor": self.prof, "dia": 0, "horario": self.h1}
+        dados.update(extra)
+        return self.c.post(f"{self.base}/aulas", dados, format="json")
+
+    def test_criar_mover_e_remover_aula(self):
+        r = self.aula(local=self.local)
+        self.assertEqual(r.status_code, 201, r.content)
+        id_ = r.json()["id"]
+        self.assertEqual(self.c.patch(f"{self.base}/aulas/{id_}", {"dia": 3}, format="json").json()["dia"], 3)
+        self.assertEqual(self.c.delete(f"{self.base}/aulas/{id_}").status_code, 204)
+
+    def test_aula_sem_local_e_sem_professor_e_permitida(self):
+        self.assertEqual(self.aula(professor=None).status_code, 201)
+
+    def test_nao_coloca_aula_no_intervalo(self):
+        self.assertEqual(self.aula(horario=self.rec).status_code, 400)
+
+    def test_turma_nao_tem_duas_aulas_no_mesmo_horario(self):
+        self.assertEqual(self.aula().status_code, 201)
+        self.assertEqual(self.aula().status_code, 400)
+        self.assertEqual(self.aula(grupo=self.g1).status_code, 400)  # turma inteira já ocupa
+
+    def test_grupos_diferentes_no_mesmo_horario(self):
+        self.assertEqual(self.aula(grupo=self.g1).status_code, 201)
+        self.assertEqual(self.aula(grupo=self.g2).status_code, 201)
+        self.assertEqual(self.aula(grupo=self.g1).status_code, 400)
+        self.assertEqual(self.aula().status_code, 400)  # turma inteira conflita com os grupos
+
+    def test_aviso_de_edicao_simultanea(self):
+        from .models import Grade
+
+        versao = Grade.objects.get().versao
+        self.c.post(f"{self.base}/professores", {"nome": "Outro admin mexeu"})  # versao + 1
+        r = self.c.post(
+            f"{self.base}/aulas",
+            {"turma": self.turma, "disciplina": self.mat, "dia": 0, "horario": self.h1},
+            format="json",
+            HTTP_X_GRADE_VERSAO=str(versao),
+        )
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.json()["codigo"], "grade_alterada")
+        forcado = self.c.post(
+            f"{self.base}/aulas",
+            {"turma": self.turma, "disciplina": self.mat, "dia": 0, "horario": self.h1},
+            format="json",
+            HTTP_X_GRADE_VERSAO=str(versao),
+            HTTP_X_FORCAR="1",
+        )
+        self.assertEqual(forcado.status_code, 201)
+
+    def test_excluir_local_em_rascunho_deixa_aula_sem_local(self):
+        from .models import Aula
+
+        self.aula(local=self.local)
+        self.assertEqual(self.c.delete(f"/api/locais/{self.local}").status_code, 204)
+        self.assertIsNone(Aula.objects.get().local)
+
+    def test_excluir_local_em_uso_na_publicada_e_bloqueado(self):
+        from .models import Grade
+
+        self.aula(local=self.local)
+        Grade.objects.update(estado="publicada")
+        self.assertEqual(self.c.delete(f"/api/locais/{self.local}").status_code, 400)
+
+    def test_excluir_professor_deixa_aula_sem_professor(self):
+        from .models import Aula
+
+        self.aula()
+        self.c.delete(f"{self.base}/professores/{self.prof}")
+        self.assertIsNone(Aula.objects.get().professor)

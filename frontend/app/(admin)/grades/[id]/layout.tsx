@@ -11,6 +11,7 @@ const ABAS = [
   { seg: "professores", rotulo: "Professores" },
   { seg: "disciplinas", rotulo: "Disciplinas" },
   { seg: "carga", rotulo: "Carga horária" },
+  { seg: "montagem", rotulo: "Montagem" },
 ];
 
 export default function GradeLayout({ children }: { children: React.ReactNode }) {
